@@ -1,0 +1,111 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.JSInterop
+@using System.Security.Claims
+@inject AuthenticationStateProvider AuthProvider
+@inject IJSRuntime JS
+
+<div class="acct-section">
+    <div class="acct-current" @onclick="ToggleMenu">
+        <div class="acct-av">@_initials</div>
+        <div class="acct-info">
+            <span class="acct-name">@_displayName</span>
+            <span class="acct-email">@_email</span>
+        </div>
+        <svg class="acct-chevron @(_showMenu ? "open" : "")" width="12" height="12" viewBox="0 0 12 12">
+            <path d="M3 5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+    </div>
+
+    @if (_showMenu)
+    {
+        <div class="acct-menu">
+            @foreach (var acct in _accounts)
+            {
+                var isCurrent = string.Equals(acct.email, _email, StringComparison.OrdinalIgnoreCase);
+                <div class="acct-item @(isCurrent ? "current" : "")">
+                    @if (isCurrent)
+                    {
+                        <div class="acct-item-info">
+                            <span class="acct-item-email">@acct.email</span>
+                            <span class="acct-item-badge">Activa</span>
+                        </div>
+                    }
+                    else
+                    {
+                        var switchEmail = acct.email;
+                        <a class="acct-item-info" href="/api/account/switch?email=@Uri.EscapeDataString(switchEmail)" data-enhance-nav="false">
+                            <span class="acct-item-email">@switchEmail</span>
+                            <span class="acct-item-switch">Cambiar</span>
+                        </a>
+                        <button class="acct-item-remove" @onclick="() => RemoveAccount(switchEmail)" title="Quitar">&times;</button>
+                    }
+                </div>
+            }
+            <div class="acct-menu-divider"></div>
+            <a class="acct-menu-action" href="/login?add=1" data-enhance-nav="false">+ Agregar otra cuenta</a>
+            <a class="acct-menu-action logout" href="/api/account/logout" data-enhance-nav="false">Cerrar sesion</a>
+        </div>
+    }
+</div>
+
+@code {
+    private string _email = "";
+    private string _displayName = "";
+    private string _initials = "";
+    private bool _showMenu;
+    private List<SessionAccount> _accounts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        var user = state.User;
+        _email = user.FindFirst(ClaimTypes.Email)?.Value ?? "";
+        _displayName = user.FindFirst("DisplayName")?.Value ?? "";
+        if (string.IsNullOrEmpty(_displayName)) _displayName = _email;
+        _initials = GetInitials(_displayName);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                // Fetch via browser JS (includes cookies) instead of internal ApiClient
+                var sessions = await JS.InvokeAsync<SessionAccount[]>("emailSessions.getSessions");
+                if (sessions is { Length: > 0 })
+                    _accounts = sessions.ToList();
+                else
+                    _accounts = new() { new() { email = _email, displayName = _displayName } };
+            }
+            catch
+            {
+                _accounts = new() { new() { email = _email, displayName = _displayName } };
+            }
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleMenu() => _showMenu = !_showMenu;
+
+    private void RemoveAccount(string email)
+    {
+        _accounts.RemoveAll(a => string.Equals(a.email, email, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string GetInitials(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "?";
+        var atIdx = name.IndexOf('@');
+        if (atIdx > 0) name = name[..atIdx];
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        return name.Length >= 2 ? name[..2].ToUpper() : name.ToUpper();
+    }
+
+    private class SessionAccount
+    {
+        public string email { get; set; } = "";
+        public string displayName { get; set; } = "";
+    }
+}

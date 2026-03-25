@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-eMail.Daemon-d426f29e-79df-47ed-83f8-9fc0b7401af4</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.12" />
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\eMail.Core\eMail.Core.csproj" />
+    <ProjectReference Include="..\eMail.Data\eMail.Data.csproj" />
+    <ProjectReference Include="..\eMail.Auth\eMail.Auth.csproj" />
+    <ProjectReference Include="..\eMail.Mailstore\eMail.Mailstore.csproj" />
+    <ProjectReference Include="..\eMail.Imap\eMail.Imap.csproj" />
+    <ProjectReference Include="..\eMail.Smtp.Inbound\eMail.Smtp.Inbound.csproj" />
+    <ProjectReference Include="..\eMail.Smtp.Submission\eMail.Smtp.Submission.csproj" />
+    <ProjectReference Include="..\eMail.Smtp.Outbound\eMail.Smtp.Outbound.csproj" />
+    <ProjectReference Include="..\eMail.Dns\eMail.Dns.csproj" />
+  </ItemGroup>
+</Project>

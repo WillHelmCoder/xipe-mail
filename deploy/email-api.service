@@ -1,0 +1,19 @@
+[Unit]
+Description=eMail API (REST API for mail operations)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=notify
+User=email
+Group=email
+WorkingDirectory=/opt/email/api
+ExecStart=/opt/email/api/eMail.Api
+Restart=always
+RestartSec=10
+SyslogIdentifier=email-api
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5100
+
+[Install]
+WantedBy=multi-user.target

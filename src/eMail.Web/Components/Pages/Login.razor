@@ -1,0 +1,58 @@
+@page "/login"
+
+<PageTitle>Iniciar sesion - eMail</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-logo"><div class="logo-dot"></div>Correo</div>
+        <div class="auth-sub">
+            @if (!string.IsNullOrEmpty(SwitchEmail))
+            {
+                @:Cambiar a @SwitchEmail
+            }
+            else if (!string.IsNullOrEmpty(AddParam))
+            {
+                @:Agregar otra cuenta
+            }
+            else
+            {
+                @:Inicia sesion en tu cuenta
+            }
+        </div>
+
+        @if (_error)
+        {
+            <div class="auth-alert error">Email o contrasena incorrectos</div>
+        }
+
+        <form method="post" action="/api/account/login">
+            <div class="auth-field">
+                <label>Email</label>
+                <input type="email" name="email" value="@(SwitchEmail ?? "")" placeholder="usuario@dominio.com" required />
+            </div>
+            <div class="auth-field">
+                <label>Contrasena</label>
+                <input type="password" name="password" required autofocus="@(!string.IsNullOrEmpty(SwitchEmail))" />
+            </div>
+            <button type="submit" class="auth-btn">Iniciar sesion</button>
+        </form>
+    </div>
+</div>
+
+@code {
+    private bool _error;
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorParam { get; set; }
+
+    [SupplyParameterFromQuery(Name = "email")]
+    public string? SwitchEmail { get; set; }
+
+    [SupplyParameterFromQuery(Name = "add")]
+    public string? AddParam { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _error = !string.IsNullOrEmpty(ErrorParam);
+    }
+}

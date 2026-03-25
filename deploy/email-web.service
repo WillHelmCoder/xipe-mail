@@ -1,0 +1,19 @@
+[Unit]
+Description=eMail Web (Blazor Webmail + Admin API)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=notify
+User=email
+Group=email
+WorkingDirectory=/opt/email/web
+ExecStart=/opt/email/web/eMail.Web
+Restart=always
+RestartSec=10
+SyslogIdentifier=email-web
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+
+[Install]
+WantedBy=multi-user.target

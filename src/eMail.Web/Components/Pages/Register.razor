@@ -1,0 +1,49 @@
+@page "/register/{DomainName}"
+
+<PageTitle>Crear cuenta - eMail</PageTitle>
+
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-logo"><div class="logo-dot"></div>Correo</div>
+        <div class="auth-sub">Crea tu cuenta en <strong>@DomainName</strong></div>
+
+        @if (!string.IsNullOrEmpty(ErrorParam))
+        {
+            <div class="auth-alert error">@ErrorParam</div>
+        }
+        @if (SuccessParam == "true")
+        {
+            <div class="auth-alert success">Cuenta creada. <a href="/login">Inicia sesion aqui</a>.</div>
+        }
+
+        <form method="post" action="/api/account/register">
+            <input type="hidden" name="domainName" value="@DomainName" />
+            <div class="auth-field">
+                <label>Usuario</label>
+                <div class="input-row">
+                    <input type="text" name="localPart" placeholder="usuario" required minlength="2" />
+                    <span class="input-suffix">@@@DomainName</span>
+                </div>
+            </div>
+            <div class="auth-field">
+                <label>Nombre</label>
+                <input type="text" name="displayName" placeholder="Tu nombre" />
+            </div>
+            <div class="auth-field">
+                <label>Contrasena</label>
+                <input type="password" name="password" required minlength="8" />
+            </div>
+            <div class="auth-field">
+                <label>Confirmar contrasena</label>
+                <input type="password" name="confirmPassword" required />
+            </div>
+            <button type="submit" class="auth-btn">Crear cuenta</button>
+        </form>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string DomainName { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "error")] public string? ErrorParam { get; set; }
+    [SupplyParameterFromQuery(Name = "success")] public string? SuccessParam { get; set; }
+}

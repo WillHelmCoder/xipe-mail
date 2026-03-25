@@ -1,0 +1,453 @@
+@page "/mail/{Folder}"
+@page "/mail/{Folder}/{Uid:int}"
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>@Folder - eMail</PageTitle>
+
+<div class="mail-app">
+    @* === Sidebar === *@
+    <div class="sb">
+        <div class="logo"><div class="logo-dot"></div>Correo</div>
+        <button class="cmp" @onclick="OpenCompose">+ Redactar</button>
+
+        @foreach (var mb in _mailboxes)
+        {
+            var isActive = mb.Name == Folder;
+            <a class="ni @(isActive ? "act" : "")" href="/mail/@mb.Name">
+                @GetFolderLabel(mb.Name)
+                @if (mb.UnseenCount > 0)
+                {
+                    <span class="nbdg">@mb.UnseenCount</span>
+                }
+            </a>
+        }
+
+        <div class="sdiv"></div>
+        <a class="ni" href="/settings">Ajustes</a>
+        <div class="sb-spacer"></div>
+        <AccountSection />
+    </div>
+
+    @* === Message list === *@
+    <div class="lst">
+        <div class="lhd">
+            <span class="ltl">@GetFolderLabel(Folder)</span>
+            <span class="lcnt">@_unreadCount sin leer</span>
+        </div>
+        <div class="ems">
+            @if (_loading)
+            {
+                <div class="loading">Cargando...</div>
+            }
+            else if (_messages.Length == 0)
+            {
+                <div class="loading">Sin mensajes</div>
+            }
+            else
+            {
+                @foreach (var msg in _messages)
+                {
+                    var isUnread = (msg.Flags & 1) == 0;
+                    var isSelected = Uid.HasValue && msg.Uid == (uint)Uid.Value;
+                    var isSentFolder = Folder == "Sent";
+                    var displayAddress = isSentFolder ? msg.EnvelopeTo : msg.EnvelopeFrom;
+                    var initials = GetInitials(displayAddress);
+                    var (bg, fg) = GetAvatarColor(displayAddress);
+
+                    <div class="er @(isSelected ? "sel" : "") @(isUnread ? "" : "rd")"
+                         @onclick="() => SelectMessage(msg.Uid)">
+                        @if (isUnread)
+                        {
+                            <div class="udot"></div>
+                        }
+                        <div class="av" style="background:@bg;color:@fg">@initials</div>
+                        <div class="ec">
+                            <div class="et">
+                                <span class="esn">@(isSentFolder ? "Para: " : "")@ExtractName(displayAddress)</span>
+                                <span class="etm">@FormatDate(msg.InternalDate)</span>
+                            </div>
+                            <div class="esb">@msg.Subject</div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    @* === Reading pane === *@
+    @if (_selectedMessage != null)
+    {
+        var isSent = Folder == "Sent";
+        var displayAddr = isSent ? _selectedMessage.EnvelopeTo : _selectedMessage.EnvelopeFrom;
+        var initials = GetInitials(displayAddr);
+        var (bg, fg) = GetAvatarColor(displayAddr);
+
+        <div class="rdg">
+            <div class="rh">
+                <div class="rsb">@_selectedMessage.Subject</div>
+                <div class="rmt">
+                    <div class="rav" style="background:@bg;color:@fg">@initials</div>
+                    <div class="rni">
+                        <span class="rnm">@(isSent ? "Para: " : "")@ExtractName(displayAddr)</span>
+                        <span class="rem">@displayAddr</span>
+                    </div>
+                    <span class="rdt">@_selectedMessage.InternalDate.ToString("ddd dd MMM, HH:mm")</span>
+                </div>
+                @if (isSent)
+                {
+                    <div class="rmt" style="margin-top:8px">
+                        <div class="rni" style="margin-left:43px">
+                            <span class="rem">De: @_selectedMessage.EnvelopeFrom</span>
+                        </div>
+                    </div>
+                }
+                else if (!string.IsNullOrEmpty(_selectedMessage.EnvelopeTo))
+                {
+                    <div class="rmt" style="margin-top:8px">
+                        <div class="rni" style="margin-left:43px">
+                            <span class="rem">Para: @_selectedMessage.EnvelopeTo</span>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="rb">
+                @if (!string.IsNullOrEmpty(_selectedMessage.BodyHtml))
+                {
+                    <div class="rbody-html">@((MarkupString)_selectedMessage.BodyHtml)</div>
+                }
+                else
+                {
+                    <div class="rbody">@(_selectedMessage.BodyText ?? "")</div>
+                }
+            </div>
+            @if (_selectedMessage.Attachments?.Length > 0)
+            {
+                <div class="att-list">
+                    @for (var i = 0; i < _selectedMessage.Attachments.Length; i++)
+                    {
+                        var att = _selectedMessage.Attachments[i];
+                        var idx = i;
+                        <a class="att-item att-download" href="/api/mail/attachment/@Folder/@Uid/@idx" target="_blank" data-enhance-nav="false">
+                            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v8m0 0L4 6.5M7 9l3-2.5M2 11h10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            @att.FileName (@FormatSize(att.Size))
+                        </a>
+                    }
+                </div>
+            }
+            <div class="ra">
+                <button class="abt pri" @onclick="Reply">Responder</button>
+                <button class="abt" @onclick="Forward">Reenviar</button>
+                <button class="abt" @onclick="Archive">Archivar</button>
+                <button class="abt danger" @onclick="Delete">Eliminar</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="rdg">
+            <div class="emp">
+                <svg width="38" height="38" viewBox="0 0 38 38" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="3" y="9" width="32" height="22" rx="3" stroke="currentColor" stroke-width="1.4" fill="none"/>
+                    <path d="M3 14l16 9.5L35 14" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+                </svg>
+                <span class="emp-txt">Selecciona un correo para leerlo</span>
+            </div>
+        </div>
+    }
+</div>
+
+@* === Compose modal === *@
+@if (_showCompose)
+{
+    <div class="compose-overlay" @onclick="CloseCompose">
+        <div class="compose-box" @onclick:stopPropagation="true">
+            <div class="compose-hd">
+                <h3>Nuevo mensaje</h3>
+                <button class="compose-close" @onclick="CloseCompose">&times;</button>
+            </div>
+            <div class="compose-body">
+                <div class="compose-field" style="position:relative">
+                    <label>Para</label>
+                    <input @bind="_composeTo" @bind:event="oninput" @onfocus="OnToFocus" @onblur="OnToBlur"
+                           placeholder="destinatario@ejemplo.com" autocomplete="off" />
+                    @if (_showSuggestions && _filteredContacts.Length > 0)
+                    {
+                        <div class="contact-suggestions">
+                            @foreach (var contact in _filteredContacts)
+                            {
+                                <div class="contact-item" @onmousedown="() => SelectContact(contact)">@contact</div>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="compose-field">
+                    <label>Asunto</label>
+                    <input @bind="_composeSubject" />
+                </div>
+                <textarea class="compose-textarea" @bind="_composeBody" placeholder="Escribe tu mensaje..."></textarea>
+            </div>
+            @if (_composeFiles.Count > 0)
+            {
+                <div class="compose-files">
+                    @foreach (var file in _composeFiles)
+                    {
+                        var f = file;
+                        <span class="compose-file-chip">
+                            @f.Name (@FormatSize(f.Size))
+                            <button @onclick="() => _composeFiles.Remove(f)">&times;</button>
+                        </span>
+                    }
+                </div>
+            }
+            <div class="compose-ft">
+                <button class="abt pri" @onclick="HandleSend" disabled="@_sending">
+                    @(_sending ? "Enviando..." : "Enviar")
+                </button>
+                <label class="abt compose-attach-btn">
+                    Adjuntar
+                    <InputFile OnChange="OnFilesSelected" multiple style="display:none" />
+                </label>
+                <button class="abt" @onclick="CloseCompose">Descartar</button>
+                @if (!string.IsNullOrEmpty(_composeStatus))
+                {
+                    <span class="compose-status @(_composeError ? "error" : "success")">@_composeStatus</span>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Folder { get; set; } = "INBOX";
+    [Parameter] public int? Uid { get; set; }
+
+    private MailboxDto[] _mailboxes = [];
+    private MessageDto[] _messages = [];
+    private MessageDetailDto? _selectedMessage;
+    private bool _loading = true;
+    private bool _loadingMessage;
+    private string? _loadedFolder;
+    private int _unreadCount;
+
+    // Compose state
+    private bool _showCompose;
+    private string _composeTo = "";
+    private string _composeSubject = "";
+    private string _composeBody = "";
+    private string? _composeStatus;
+    private bool _composeError;
+    private bool _sending;
+
+    // Files
+    private List<IBrowserFile> _composeFiles = new();
+
+    // Contacts
+    private string[] _contacts = [];
+    private string[] _filteredContacts = [];
+    private bool _showSuggestions;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFolder != Folder)
+        {
+            _selectedMessage = null;
+            await LoadData();
+        }
+
+        if (Uid.HasValue)
+        {
+            await LoadMessage(Uid.Value);
+        }
+        else
+        {
+            _selectedMessage = null;
+        }
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        try
+        {
+            _mailboxes = await Api.GetAsync<MailboxDto[]>("mail/mailboxes") ?? [];
+            _messages = await Api.GetAsync<MessageDto[]>($"mail/messages/{Folder}") ?? [];
+            _loadedFolder = Folder;
+            _unreadCount = _messages.Count(m => (m.Flags & 1) == 0);
+        }
+        catch { }
+        _loading = false;
+    }
+
+    private async Task LoadMessage(int uid)
+    {
+        _loadingMessage = true;
+        try
+        {
+            _selectedMessage = await Api.GetAsync<MessageDetailDto?>($"mail/message/{Folder}/{uid}");
+        }
+        catch { _selectedMessage = null; }
+        _loadingMessage = false;
+    }
+
+    private void SelectMessage(uint uid)
+    {
+        Navigation.NavigateTo($"/mail/{Folder}/{uid}");
+    }
+
+    // Compose
+    private async Task OpenCompose()
+    {
+        _showCompose = true;
+        _composeTo = "";
+        _composeSubject = "";
+        _composeBody = "";
+        _composeStatus = null;
+        _composeFiles = new();
+        if (_contacts.Length == 0)
+        {
+            try { _contacts = await Api.GetAsync<string[]>("mail/contacts") ?? []; } catch { }
+        }
+    }
+
+    private void CloseCompose()
+    {
+        _showCompose = false;
+    }
+
+    private async Task HandleSend()
+    {
+        if (string.IsNullOrWhiteSpace(_composeTo)) { _composeStatus = "Ingresa un destinatario"; _composeError = true; return; }
+        _sending = true; _composeStatus = null;
+        try
+        {
+            var formData = new MultipartFormDataContent();
+            formData.Add(new StringContent(_composeTo), "to");
+            formData.Add(new StringContent(_composeSubject ?? ""), "subject");
+            formData.Add(new StringContent(_composeBody ?? ""), "body");
+            foreach (var file in _composeFiles)
+            {
+                var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024); // 25MB
+                formData.Add(new StreamContent(stream), "files", file.Name);
+            }
+            await Api.PostFormAsync("mail/send", formData);
+            _composeStatus = "Mensaje enviado";
+            _composeError = false;
+            await Task.Delay(1000);
+            _showCompose = false;
+            await LoadData();
+        }
+        catch (Exception ex) { _composeStatus = $"Error: {ex.Message}"; _composeError = true; }
+        finally { _sending = false; }
+    }
+
+    private void OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        foreach (var file in e.GetMultipleFiles(10))
+            _composeFiles.Add(file);
+    }
+
+    // Contacts autocomplete
+    private void OnToFocus() { _showSuggestions = true; FilterContacts(); }
+    private async Task OnToBlur() { await Task.Delay(200); _showSuggestions = false; }
+    private void FilterContacts()
+    {
+        var query = _composeTo?.Trim().ToLowerInvariant() ?? "";
+        _filteredContacts = string.IsNullOrEmpty(query)
+            ? _contacts.Take(5).ToArray()
+            : _contacts.Where(c => c.Contains(query, StringComparison.OrdinalIgnoreCase)).Take(5).ToArray();
+    }
+    private void SelectContact(string contact)
+    {
+        _composeTo = contact;
+        _showSuggestions = false;
+    }
+
+    // Actions
+    private void Reply() { _showCompose = true; _composeTo = _selectedMessage?.EnvelopeFrom ?? ""; _composeSubject = $"Re: {_selectedMessage?.Subject}"; _composeBody = ""; _composeStatus = null; }
+    private void Forward() { _showCompose = true; _composeTo = ""; _composeSubject = $"Fwd: {_selectedMessage?.Subject}"; _composeBody = $"\n\n--- Mensaje reenviado ---\n{_selectedMessage?.BodyText}"; _composeStatus = null; }
+    private async Task Archive() { /* future */ }
+
+    private async Task Delete()
+    {
+        if (_selectedMessage == null || !Uid.HasValue) return;
+        try
+        {
+            await Api.PostAsync($"mail/delete/{Folder}/{Uid.Value}");
+            _selectedMessage = null;
+            Navigation.NavigateTo($"/mail/{Folder}");
+            await LoadData();
+        }
+        catch { }
+    }
+
+    // Helpers
+    private static string GetFolderLabel(string name) => name switch
+    {
+        "INBOX" => "Bandeja de entrada",
+        "Sent" => "Enviados",
+        "Drafts" => "Borradores",
+        "Trash" => "Papelera",
+        "Junk" => "Spam",
+        "Archive" => "Archivados",
+        _ => name
+    };
+
+    private static string ExtractName(string from)
+    {
+        if (string.IsNullOrEmpty(from)) return "?";
+        var idx = from.IndexOf('<');
+        if (idx > 0) return from[..idx].Trim().Trim('"');
+        idx = from.IndexOf('@');
+        return idx > 0 ? from[..idx] : from;
+    }
+
+    private static string GetInitials(string from)
+    {
+        var name = ExtractName(from);
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        return name.Length >= 2 ? name[..2].ToUpper() : name.ToUpper();
+    }
+
+    private static readonly (string bg, string fg)[] AvatarColors = [
+        ("#B5D4F4", "#0C447C"), ("#9FE1CB", "#085041"), ("#CECBF6", "#3C3489"),
+        ("#FAC775", "#633806"), ("#F4C0D1", "#72243E"), ("#C0DD97", "#27500A"),
+        ("#FDB9B9", "#7C0C0C"), ("#B5E8F4", "#0C5C7C"), ("#E0C0F4", "#4C0C7C")
+    ];
+
+    private static (string bg, string fg) GetAvatarColor(string from)
+    {
+        var hash = Math.Abs(from.GetHashCode());
+        return AvatarColors[hash % AvatarColors.Length];
+    }
+
+    private static string FormatDate(DateTime date)
+    {
+        var now = DateTime.Now;
+        if (date.Date == now.Date) return date.ToString("HH:mm");
+        if (date.Date == now.Date.AddDays(-1)) return "Ayer";
+        if ((now - date).TotalDays < 7) return date.ToString("ddd");
+        return date.ToString("dd MMM");
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes < 1024) return $"{bytes} B";
+        if (bytes < 1_048_576) return $"{bytes / 1024.0:F1} KB";
+        return $"{bytes / 1_048_576.0:F1} MB";
+    }
+
+    private record MailboxDto(string Name, int MessageCount, int UnseenCount);
+    private record MessageDto(uint Uid, string Subject, string EnvelopeFrom, string EnvelopeTo, DateTime InternalDate, int Flags);
+    private record AttachmentDto(string FileName, string ContentType, long Size);
+    private record MessageDetailDto(uint Uid, string Subject, string EnvelopeFrom, string EnvelopeTo, DateTime InternalDate, int Flags, string BodyHtml, string BodyText, AttachmentDto[]? Attachments);
+}

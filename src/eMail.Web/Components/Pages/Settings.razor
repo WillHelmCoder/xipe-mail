@@ -1,0 +1,140 @@
+@page "/settings"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@attribute [Authorize]
+@inject ApiClient Api
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthProvider
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Ajustes - eMail</PageTitle>
+
+<div class="mail-app">
+    <div class="sb">
+        <div class="logo"><div class="logo-dot"></div>Correo</div>
+        <a class="ni" href="/mail/INBOX">Bandeja de entrada</a>
+        <a class="ni" href="/mail/Sent">Enviados</a>
+        <div class="sdiv"></div>
+        <a class="ni act" href="/settings">Ajustes</a>
+        <div class="sb-spacer"></div>
+        <AccountSection />
+    </div>
+
+    <div class="settings-pane">
+        <h2>Ajustes de cuenta</h2>
+
+        <div class="settings-account-info">
+            <div class="acct-av settings-av">@_initials</div>
+            <div>
+                <div class="settings-display-name">@_displayName</div>
+                <div class="settings-email">@_email</div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_message))
+        {
+            <div class="auth-alert @(_isError ? "error" : "success")" style="max-width:400px;margin-bottom:16px">@_message</div>
+        }
+
+        <div class="settings-card">
+            <h3>Cambiar contrasena</h3>
+            <div class="auth-field">
+                <label>Nueva contrasena</label>
+                <input type="password" @bind="_newPassword" />
+            </div>
+            <div class="auth-field">
+                <label>Confirmar contrasena</label>
+                <input type="password" @bind="_confirmPassword" />
+            </div>
+            <button class="abt pri" @onclick="ChangePassword">Cambiar contrasena</button>
+        </div>
+
+        <div class="settings-card danger-zone">
+            <h3>Zona de peligro</h3>
+            <p class="settings-desc">Eliminar tu cuenta es permanente. Se borraran todos tus correos, buzones y datos asociados.</p>
+            @if (!_confirmDelete)
+            {
+                <button class="abt danger" @onclick="() => _confirmDelete = true">Eliminar mi cuenta</button>
+            }
+            else
+            {
+                <div class="delete-confirm">
+                    <p class="delete-warn">Escribe <strong>@_email</strong> para confirmar:</p>
+                    <div class="auth-field">
+                        <input type="text" @bind="_deleteConfirmText" placeholder="@_email" />
+                    </div>
+                    <div class="delete-actions">
+                        <button class="abt danger" @onclick="DeleteAccount"
+                                disabled="@(_deleteConfirmText != _email)">Eliminar permanentemente</button>
+                        <button class="abt" @onclick="() => { _confirmDelete = false; _deleteConfirmText = string.Empty; }">Cancelar</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string _email = "";
+    private string _displayName = "";
+    private string _initials = "";
+    private string _newPassword = "";
+    private string _confirmPassword = "";
+    private string? _message;
+    private bool _isError;
+    private bool _confirmDelete;
+    private string _deleteConfirmText = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        var user = state.User;
+        _email = user.FindFirst(ClaimTypes.Email)?.Value ?? "";
+        _displayName = user.FindFirst("DisplayName")?.Value ?? "";
+        if (string.IsNullOrEmpty(_displayName)) _displayName = _email;
+        _initials = GetInitials(_displayName);
+    }
+
+    private async Task ChangePassword()
+    {
+        if (_newPassword != _confirmPassword) { _message = "Las contrasenas no coinciden"; _isError = true; return; }
+        if (_newPassword.Length < 8) { _message = "Minimo 8 caracteres"; _isError = true; return; }
+
+        try
+        {
+            await Api.PostAsync("account/change-password", new { newPassword = _newPassword });
+            _message = "Contrasena actualizada";
+            _isError = false;
+            _newPassword = "";
+            _confirmPassword = "";
+        }
+        catch (Exception ex) { _message = $"Error: {ex.Message}"; _isError = true; }
+    }
+
+    private async Task DeleteAccount()
+    {
+        if (_deleteConfirmText != _email) return;
+        try
+        {
+            var result = await Api.PostAsync<DeleteResponse>("account/delete-account");
+            Navigation.NavigateTo(result?.redirect ?? "/login", forceLoad: true);
+        }
+        catch (Exception ex) { _message = $"Error: {ex.Message}"; _isError = true; }
+    }
+
+    private static string GetInitials(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "?";
+        var atIdx = name.IndexOf('@');
+        if (atIdx > 0) name = name[..atIdx];
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        return name.Length >= 2 ? name[..2].ToUpper() : name.ToUpper();
+    }
+
+    private class DeleteResponse
+    {
+        public string redirect { get; set; } = "/login";
+    }
+}

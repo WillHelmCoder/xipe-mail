@@ -1,0 +1,21 @@
+[Unit]
+Description=eMail Daemon (SMTP + IMAP)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=notify
+User=email
+Group=email
+WorkingDirectory=/opt/email/daemon
+ExecStart=/opt/email/daemon/eMail.Daemon
+Restart=always
+RestartSec=10
+SyslogIdentifier=email-daemon
+Environment=DOTNET_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
